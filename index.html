@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Türkiye Clinical Trial Landscape · data status</title>
+  <style>
+    :root { color-scheme: light dark; --navy: #14284b; --muted: #5d6676; --line: #dde1e8; }
+    @media (prefers-color-scheme: dark) { :root { --muted: #9aa3b2; --line: #2b3443; } }
+    body { margin: 0; font: 15px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+    header { background: var(--navy); color: #fff; padding: 20px; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    main { max-width: 760px; margin: 0 auto; padding: 20px; }
+    table { border-collapse: collapse; width: 100%; }
+    td { border-bottom: 1px solid var(--line); padding: 6px 4px; }
+    td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <header><h1>Türkiye Clinical Trial Landscape</h1><div>Data status · Veri durumu</div></header>
+  <main>
+    <p>The showcase dashboard and the analysis tool are being built. This page shows the latest data snapshot.<br>
+       <span class="muted">Vitrin ve analiz sayfaları hazırlanıyor. Bu sayfa son veri anlık görüntüsünü gösterir.</span></p>
+    <table id="t"><tr><td>Loading…</td><td></td></tr></table>
+    <p class="muted">Source: <a href="https://clinicaltrials.gov/">ClinicalTrials.gov</a> (U.S. National Library of Medicine), studies with at least one site in Türkiye.
+      Processed: only Turkish sites kept, contact details removed, provinces and therapeutic areas added.</p>
+  </main>
+  <script type="module">
+    const t = document.getElementById('t');
+    try {
+      const m = await (await fetch('data/meta.json', { cache: 'no-store' })).json();
+      const pct = (a, b) => b ? ` (${(100 * a / b).toFixed(1)}%)` : '';
+      const rows = [
+        ['Snapshot date · Tarih', m.generated],
+        ['Studies · Çalışma', m.studies.toLocaleString('tr-TR')],
+        ['Industry-sponsored · Endüstri', m.industry.toLocaleString('tr-TR')],
+        ['Turkish sites · Türk merkez', m.sites.toLocaleString('tr-TR')],
+        ['Generic site names · Genel adlı merkez', m.genericSites.toLocaleString('tr-TR') + pct(m.genericSites, m.sites)],
+        ['Sites without a province · İli belirsiz', m.unresolvedSites.toLocaleString('tr-TR') + pct(m.unresolvedSites, m.sites)]
+      ];
+      t.innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+    } catch {
+      t.innerHTML = '<tr><td>No data yet: run the "nightly-data" workflow once. · Henüz veri yok.</td><td></td></tr>';
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+// Run with: node --test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fold, parseKeywords, matchKeywords } from '../src/core/text.js';
+import { resolveProvince } from '../src/core/provinces.js';
+import { areasFromMesh } from '../src/core/areas.js';
+import { transformStudy, turkeyStatus, isGenericSite, newStats, KKTC } from '../src/core/transform.js';
+import { buildSummary, phaseLabel } from '../src/core/summary.js';
+
+test('fold: Turkish letters, case and encoding damage', () => {
+  assert.equal(fold('MERKEZİ Şişli'), 'merkezi sisli');
+  assert.equal(fold('Merkezı  Şişli-Hastanesi'), 'merkezi sisli hastanesi');
+  assert.equal(fold('Ýstanbul'), 'istanbul');        // Windows-1254 read as Latin-1
+  assert.equal(fold('Ä°zmir'), 'izmir');             // UTF-8 read as Latin-1
+  assert.equal(fold('Elâzığ'), 'elazig');
+});
+
+test('keyword filter: include, exclude, quotes', () => {
+  const kw = parseKeywords('Üniversite, Şehir -Diş');
+  assert.deepEqual(kw, { include: ['universite', 'sehir'], exclude: ['dis'] });
+  assert.ok(matchKeywords(fold('Örnek ŞEHİR Hastanesi'), kw));
+  assert.ok(!matchKeywords(fold('Örnek Şehir Diş Hastanesi'), kw));
+  assert.ok(!matchKeywords(fold('Example Clinic'), kw));
+  assert.deepEqual(parseKeywords('"şehir hastanesi"').include, ['sehir hastanesi']);
+  assert.ok(matchKeywords('anything', parseKeywords('')));
+});
+
+test('province: exact names, districts, postal codes', () => {
+  assert.equal(resolveProvince('Istanbul', '').name, 'İstanbul');
+  assert.equal(resolveProvince('Pendik / Istanbul', '').name, 'İstanbul');
+  assert.equal(resolveProvince('Çankaya', '').name, 'Ankara');
+  assert.equal(resolveProvince('Merkez', '06100').name, 'Ankara');
+  assert.equal(resolveProvince('Merkez', '06100').via, 'zip');
+  assert.equal(resolveProvince('Tokat Province', '').name, 'Tokat');
+});
+
+test('province: typos and damaged characters', () => {
+  for (const [city, want] of [['?zmir', 'İzmir'], ['Instanbul', 'İstanbul'], ['Istnabul', 'İstanbul'],
+    ['Edrine', 'Edirne'], ['Lzmir', 'İzmir'], ['S?hhiye, Ankara', 'Ankara'], ['Bingoel', 'Bingöl'], ['Oanakkale', 'Çanakkale']]) {
+    assert.equal(resolveProvince(city, '').name, want, city);
+  }
+});
+
+test('province: ambiguous or meaningless text stays unresolved', () => {
+  for (const city of ['Yenişehir', 'Merkez', 'Center', 'Multiple Locations', 'Turkey', 'Cordaleo']) {
+    assert.equal(resolveProvince(city, '').code, null, city);
+  }
+});
+
+test('province: city name wins over a conflicting postal code', () => {
+  const r = resolveProvince('Istanbul', '06100');
+  assert.equal(r.name, 'İstanbul');
+  assert.ok(r.conflict);
+});
+
+test('therapeutic areas from MeSH terms', () => {
+  assert.deepEqual(areasFromMesh(['Carcinoma, Non-Small-Cell Lung', 'Lung Neoplasms', 'Neoplasms', 'Respiratory Tract Diseases']).sort(), ['ONC', 'RESP']);
+  assert.deepEqual(areasFromMesh(['Pain', 'Pathological Conditions, Signs and Symptoms']), ['OTHER']);
+  assert.deepEqual(areasFromMesh(['Neoplasms', 'Pathological Conditions, Signs and Symptoms']), ['ONC']);
+  assert.deepEqual(areasFromMesh([]), ['NA']);
+});
+
+test('generic site names', () => {
+  for (const f of ['Investigational Site', 'Research Site', 'Novartis Investigative Site', 'Site 0132', 'Local Institution - 0042', 'Pfizer Investigational Site', '']) {
+    assert.ok(isGenericSite(f), f);
+  }
+  for (const f of ['Example City Hospital', 'Example University Faculty of Medicine', 'Example University Research Hospital ( Site 0132)']) {
+    assert.equal(isGenericSite(f), false, f);
+  }
+});
+
+const RAW = {
+  protocolSection: {
+    identificationModule: { nctId: 'NCT00000001', briefTitle: 'A Study of Drug X', acronym: 'X-1' },
+    statusModule: { overallStatus: 'RECRUITING', startDateStruct: { date: '2025-03-15' }, studyFirstPostDateStruct: { date: '2025-01-10' }, lastUpdatePostDateStruct: { date: '2026-11-02' } },
+    sponsorCollaboratorsModule: { leadSponsor: { name: 'Example Pharma', class: 'INDUSTRY' } },
+    conditionsModule: { conditions: ['Gastric Cancer'] },
+    designModule: { studyType: 'INTERVENTIONAL', phases: ['PHASE3'], enrollmentInfo: { count: 500, type: 'ESTIMATED' } },
+    armsInterventionsModule: { interventions: [{ type: 'DRUG' }, { type: 'DRUG' }, { type: 'BIOLOGICAL' }] },
+    contactsLocationsModule: {
+      locations: [
+        { facility: 'Example City Hospital', city: 'Ankara', zip: '06520', country: 'Turkey (Türkiye)', status: 'RECRUITING', geoPoint: { lat: 39.91987, lon: 32.85427 },
+          contacts: [{ name: 'Dr. Someone', phone: '+90 312 000 00 00', email: 'x@example.com' }] },
+        { facility: 'Investigational Site', city: 'Pendik', country: 'Turkey (Türkiye)' },
+        { facility: 'Near East University Hospital', city: 'Lefkosa', country: 'Turkey (Türkiye)' },
+        { facility: 'Hospital in Spain', city: 'Madrid', country: 'Spain' }
+      ]
+    }
+  },
+  derivedSection: { conditionBrowseModule: { meshes: [{ term: 'Stomach Neoplasms' }], ancestors: [{ term: 'Neoplasms' }, { term: 'Digestive System Diseases' }] } },
+  hasResults: false
+};
+
+test('transform: keeps Turkish sites only and drops contacts', () => {
+  const stats = newStats();
+  const s = transformStudy(RAW, stats);
+  assert.equal(s.id, 'NCT00000001');
+  assert.equal(s.L.length, 3);
+  assert.ok(!JSON.stringify(s).includes('example.com'));
+  assert.ok(!JSON.stringify(s).includes('Someone'));
+  assert.ok(!JSON.stringify(s).includes('Madrid'));
+  assert.deepEqual(s.L.map((l) => l.p), [6, 34, KKTC]);
+  assert.equal(s.L[1].x, 1);
+  assert.deepEqual(s.L[0].g, [39.92, 32.85]);
+  assert.deepEqual(s.iv, ['DRUG', 'BIOLOGICAL']);
+  assert.deepEqual(s.ph, ['3']);
+  assert.equal(s.sd, '2025-03');
+  assert.equal(s.ne, 1);
+  assert.deepEqual(s.ta.sort(), ['GI', 'ONC']);
+  assert.equal(s.ts, 'RECRUITING');
+  assert.equal(stats.sites, 3);
+});
+
+test('transform: study without Turkish sites is skipped', () => {
+  const raw = structuredClone(RAW);
+  raw.protocolSection.contactsLocationsModule.locations = [{ facility: 'X', city: 'Paris', country: 'France' }];
+  assert.equal(transformStudy(raw, newStats()), null);
+});
+
+test('status in Türkiye follows the Turkish sites, not the global status', () => {
+  assert.equal(turkeyStatus([{ s: 'COMPLETED' }, { s: 'RECRUITING' }], 'ACTIVE_NOT_RECRUITING'), 'RECRUITING');
+  // recruiting worldwide, but the Turkish sites have stopped or withdrawn (seen in real data)
+  assert.equal(turkeyStatus([{ s: 'ACTIVE_NOT_RECRUITING' }, { s: 'WITHDRAWN' }], 'RECRUITING'), 'ACTIVE_NOT_RECRUITING');
+  assert.equal(turkeyStatus([{ s: 'WITHDRAWN' }, { s: 'WITHDRAWN' }], 'RECRUITING'), 'WITHDRAWN');
+  assert.equal(turkeyStatus([{ s: 'COMPLETED' }, { s: 'WITHDRAWN' }], 'RECRUITING'), 'COMPLETED');
+  // ended worldwide: stale site statuses are ignored
+  assert.equal(turkeyStatus([{ s: 'RECRUITING' }], 'COMPLETED'), 'COMPLETED');
+  assert.equal(turkeyStatus([{ s: 'RECRUITING' }], 'UNKNOWN'), 'UNKNOWN');
+  // no site statuses: fall back to the overall status
+  assert.equal(turkeyStatus([{}], 'ACTIVE_NOT_RECRUITING'), 'ACTIVE_NOT_RECRUITING');
+});
+
+test('phase labels', () => {
+  assert.equal(phaseLabel({ ty: 'I', ph: ['1', '2'] }), '1/2');
+  assert.equal(phaseLabel({ ty: 'I', ph: ['0'] }), '1');
+  assert.equal(phaseLabel({ ty: 'O', ph: [] }), 'NA');
+  assert.equal(phaseLabel({ ty: 'I', ph: ['NA'] }), 'NA');
+});
+
+test('summary: commercial scope and counts', () => {
+  const a = transformStudy(RAW, newStats());
+  const b = { ...a, id: 'NCT00000002', sc: 'OTHER', st: 'COMPLETED', ts: 'COMPLETED' };
+  const c = { ...a, id: 'NCT00000003', sc: 'OTHER', st: 'RECRUITING', ts: 'WITHDRAWN' };  // active abroad only
+  const sum = buildSummary([a, b, c], '2026-12-21');
+  assert.equal(sum.scopes.commercial.overall.k.studies, 1);
+  assert.equal(sum.scopes.all.overall.k.studies, 3);
+  assert.equal(sum.scopes.all.overall.k.active, 1);
+  assert.equal(sum.scopes.commercial.overall.k.provinces, 2); // Ankara, İstanbul; KKTC not counted
+  assert.equal(sum.scopes.commercial.byArea.ONC.k.studies, 1);
+  assert.equal(sum.scopes.all.overall.year[2025], 3);
+});

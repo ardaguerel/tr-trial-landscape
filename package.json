@@ -1,0 +1,13 @@
+{
+  "name": "tr-trial-landscape",
+  "version": "0.1.0",
+  "description": "Clinical trials with sites in Türkiye, from ClinicalTrials.gov: a showcase dashboard and an analysis tool. Static pages, nightly data snapshot.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "fetch": "node scripts/fetch.mjs",
+    "test": "node --test"
+  }
+}
