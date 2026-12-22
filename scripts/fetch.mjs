@@ -3,17 +3,20 @@
  * Nightly data job. Downloads every ClinicalTrials.gov study with a site in Turkey,
  * converts it with src/core/transform.js and writes:
  *   data/studies.json   all studies, Turkish sites only, no contact details (analysis page)
+ *   data/industry.json  the industry-sponsored ones only: a small file the analysis page opens first
+ *   data/changes.json   rolling log of what changed since the previous snapshots
  *   data/summary.json   pre-computed aggregates (showcase page)
  *   data/meta.json      snapshot date, counts, data-quality figures
  *
  * Usage: node scripts/fetch.mjs [--out data] [--limit N] [--previous URL]
- *   --previous  address of the live site; its data/meta.json is used for the size check
+ *   --previous  address of the live site; its data is compared with the new snapshot
  * Needs Node 20+ (built-in fetch). No dependencies.
  */
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { API_FIELDS, API_QUERY, transformStudy, newStats } from '../src/core/transform.js';
 import { buildSummary } from '../src/core/summary.js';
+import { diffSnapshots, updateLog, RULES } from '../src/core/changes.js';
 
 const BASE = 'https://clinicaltrials.gov/api/v2/studies';
 const PAGE_SIZE = 1000;
@@ -28,17 +31,18 @@ const PREVIOUS = opt('--previous', '');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function getJson(url) {
+async function getJson(url, optional = false) {
   for (let attempt = 0; ; attempt++) {
     let res;
     try {
       res = await fetch(url, { headers: { 'User-Agent': 'tr-trial-landscape (github.com/ardaguerel/tr-trial-landscape)' } });
+      if (res.ok) return await res.json(); // a cut-off download fails here and is retried
     } catch (err) {
       if (attempt >= MAX_RETRIES) throw err;
       await sleep(1000 * 2 ** attempt + Math.random() * 500);
       continue;
     }
-    if (res.ok) return res.json();
+    if (optional && res.status === 404) return null;
     if ((res.status === 429 || res.status >= 500) && attempt < MAX_RETRIES) {
       const wait = Number(res.headers.get('retry-after')) * 1000 || 1000 * 2 ** attempt + Math.random() * 500;
       console.warn(`HTTP ${res.status}, retrying in ${Math.round(wait)} ms`);
@@ -49,16 +53,22 @@ async function getJson(url) {
   }
 }
 
-/** Last published meta.json: from the live site if --previous is given, else from the output folder. */
-async function previousMeta() {
+/**
+ * A file of the last published snapshot: from the live site if --previous is given, else from
+ * the output folder. Null when it does not exist yet. Any other failure stops the job, so a
+ * network problem cannot silently erase the change log; the published site stays as it is.
+ */
+async function previous(name) {
+  if (PREVIOUS) {
+    const url = new URL(`data/${name}`, PREVIOUS.endsWith('/') ? PREVIOUS : `${PREVIOUS}/`);
+    url.searchParams.set('t', Date.now()); // skip the CDN cache
+    return getJson(url, true);
+  }
   try {
-    if (PREVIOUS) {
-      const res = await fetch(new URL('data/meta.json', PREVIOUS.endsWith('/') ? PREVIOUS : PREVIOUS + '/'));
-      return res.ok ? res.json() : null;
-    }
-    return JSON.parse(await readFile(join(OUT, 'meta.json'), 'utf8'));
-  } catch {
-    return null; // first run, or the site is not up yet
+    return JSON.parse(await readFile(join(OUT, name), 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
   }
 }
 
@@ -87,10 +97,15 @@ async function main() {
   const today = new Date().toISOString().slice(0, 10);
 
   // Sanity check: refuse to publish a much smaller snapshot than the last one (API hiccup).
-  const prev = await previousMeta();
-  if (LIMIT === Infinity && prev?.studies && studies.length < prev.studies * 0.9) {
-    throw new Error(`Only ${studies.length} studies vs ${prev.studies} last time; keeping the old snapshot.`);
+  const prev = await previous('studies.json');
+  if (LIMIT === Infinity && prev && studies.length < prev.studies.length * 0.9) {
+    throw new Error(`Only ${studies.length} studies vs ${prev.studies.length} last time; keeping the old snapshot.`);
   }
+
+  // A partial run, or a snapshot made with other rules, is not comparable: log nothing.
+  const comparable = prev && LIMIT === Infinity && (prev.rules ?? 1) === RULES;
+  const events = comparable ? diffSnapshots(prev.studies, studies, today) : [];
+  const log = updateLog(await previous('changes.json'), events, today);
 
   const unresolved = Object.entries(stats.unresolved).sort((a, b) => b[1] - a[1]);
   const meta = {
@@ -104,15 +119,19 @@ async function main() {
     provinceResolvedVia: stats.via,
     provinceConflicts: stats.conflicts,
     unresolvedSites: unresolved.reduce((n, [, c]) => n + c, 0),
-    unresolvedCities: unresolved.slice(0, 50)
+    unresolvedCities: unresolved.slice(0, 50),
+    changesSince: log.since,
+    changesToday: events.length
   };
 
   await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, 'studies.json'), JSON.stringify({ generated: today, studies }));
+  await writeFile(join(OUT, 'studies.json'), JSON.stringify({ generated: today, rules: RULES, studies }));
+  await writeFile(join(OUT, 'industry.json'), JSON.stringify({ generated: today, studies: studies.filter((s) => s.sc === 'INDUSTRY') }));
+  await writeFile(join(OUT, 'changes.json'), JSON.stringify(log));
   await writeFile(join(OUT, 'summary.json'), JSON.stringify(buildSummary(studies, today)));
   await writeFile(join(OUT, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
   console.log(`Wrote ${studies.length} studies (${meta.industry} industry), ${stats.sites} Turkish sites; ` +
-    `${meta.unresolvedSites} sites without a province.`);
+    `${meta.unresolvedSites} sites without a province; ${events.length} changes.`);
 }
 
 main().catch((err) => { console.error(err.message || err); process.exit(1); });

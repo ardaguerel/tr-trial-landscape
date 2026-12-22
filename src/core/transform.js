@@ -14,7 +14,7 @@ export const API_FIELDS = [
   'StudyFirstPostDate', 'LastUpdatePostDate', 'LeadSponsorName', 'LeadSponsorClass', 'Condition',
   'StudyType', 'Phase', 'EnrollmentCount', 'EnrollmentType', 'InterventionType',
   'ConditionMeshTerm', 'ConditionAncestorTerm', 'LocationFacility', 'LocationCity', 'LocationZip',
-  'LocationCountry', 'LocationStatus', 'LocationGeoPoint', 'HasResults'
+  'LocationCountry', 'LocationStatus', 'HasResults', 'InterventionName', 'OrgStudyId'
 ];
 
 /** Query selecting every study with at least one site in Turkey. */
@@ -40,16 +40,22 @@ export function isKKTC(city, facility, zip) {
 }
 
 /**
- * Site names that hide the hospital ("Investigational Site", "Research Site 12", sponsor
- * names). A heuristic: used only to warn that keyword search cannot find these sites.
+ * Site names that hide the hospital ("Investigational Site Number : 792006", "Research Site",
+ * "[Company] Investigative Site 12", a sponsor's name or its call-centre text). A heuristic:
+ * used only to warn that a keyword search cannot find these sites.
  */
-const GENERIC = /\b(investigat\w*|research|study|clinical|trial)\s+(site|center|centre|facility|location)\b|^site\b|local institution|^(novartis|pfizer|roche|astrazeneca|bayer|sanofi|merck|msd|lilly|gsk|glaxosmithkline|janssen|amgen|abbvie|boehringer|takeda|novo nordisk|bristol|gilead|astellas|daiichi|beigene|beone|biontech)\b/i;
-const SITE_NUMBER = /\(?\s*\bsite\s*(no|#|number)?\s*[:.]?\s*\d+\s*\)?/gi;
+const SITE_WORDS = /\b(investigat\w*|research|study|clinical|trial)\s+(sites?|facility|location)\b|\binvestigat\w*\s+cent|^\W*sites?\b|\bTU?R[- ]?\d{2,}\b/i;
+const BARE_CENTER = /^\W*((clinical|medical|research|study|trial|investigat\w*)\s+)+(center|centre)\W*\d*\W*$/i;
+const COMPANY = /^(novartis|pfizer|roche|astrazeneca|bayer|sanofi|merck|msd|lilly|gsk|glaxosmithkline|janssen|amgen|abbvie|boehringer|takeda|novo nordisk|bristol|gilead|astellas|daiichi|beigene|beone|biontech)\b/i;
+// Words that show a real institution is named, also when a site number is attached to it.
+const INSTITUTION = /hospital|hosp\b|hastane|universi|univ\b|faculty|fakulte|school|egitim|institut|enstitu|klinig|klinik|poliklin|\bclinics?\b|\btip\b|merkezi|medical cent|sehir|saglik|vakf|foundation/;
 
 export function isGenericSite(facility) {
-  // "Example University Hospital (Site 0132)" names the hospital; "Site 0132" alone does not.
-  const rest = String(facility || '').replace(SITE_NUMBER, ' ').replace(/[\s\-–,.:#]+/g, ' ').trim();
-  return !rest || GENERIC.test(rest) || /^\d+$/.test(rest);
+  const f = String(facility || '');
+  if (!/[a-z]/i.test(fold(f))) return true;                 // empty, or only a number
+  if (/^\W*local institution\b/i.test(f)) return true;
+  if (INSTITUTION.test(fold(f))) return false;
+  return SITE_WORDS.test(f) || BARE_CENTER.test(f) || COMPANY.test(f);
 }
 
 function ym(struct) {
@@ -101,7 +107,6 @@ export function transformStudy(raw, stats) {
     }
     const site = { f: l.facility || '', c: l.city || '', p: p.code || 0 };
     if (l.status) site.s = l.status;
-    if (l.geoPoint && Number.isFinite(l.geoPoint.lat)) site.g = [+l.geoPoint.lat.toFixed(2), +l.geoPoint.lon.toFixed(2)];
     if (isGenericSite(l.facility)) site.x = 1;
     L.push(site);
   }
@@ -123,12 +128,15 @@ export function transformStudy(raw, stats) {
     ta: areasFromMesh(mesh),
     sd: ym(st.startDateStruct),
     pc: ym(st.primaryCompletionDateStruct),
-    fp: ym(st.studyFirstPostDateStruct),
+    fp: st.studyFirstPostDateStruct?.date || null,
     lu: st.lastUpdatePostDateStruct?.date || null,
     n: de.enrollmentInfo?.count ?? null,
     L
   };
   if (id.acronym) out.a = id.acronym;
+  if (id.orgStudyIdInfo?.id) out.o = id.orgStudyIdInfo.id;
+  const names = [...new Set((ps.armsInterventionsModule?.interventions || []).map((i) => i.name).filter(Boolean))];
+  if (names.length) out.in = names;
   if (de.enrollmentInfo?.type === 'ESTIMATED') out.ne = 1;
   if (raw.hasResults) out.r = 1;
   out.ts = turkeyStatus(L, out.st);

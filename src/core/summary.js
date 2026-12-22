@@ -5,6 +5,7 @@
  */
 import { ACTIVE, KKTC } from './transform.js';
 import { AREAS } from './areas.js';
+import { addDays } from './changes.js';
 
 function inc(obj, key, by = 1) { obj[key] = (obj[key] || 0) + by; }
 
@@ -18,12 +19,13 @@ export function phaseLabel(s) {
   return s.ph.filter((p) => p !== 'NA').map((p) => (p === '0' ? '1' : p)).filter((v, i, a) => a.indexOf(v) === i).join('/');
 }
 
-function aggregate(studies, firstYear, lastYear) {
+function aggregate(studies, firstYear, lastYear, weekStart) {
   // Active in Türkiye: judged by the Turkish sites' status, not the global one.
   const active = studies.filter((s) => ACTIVE.has(s.ts));
   const k = {
     studies: studies.length,
     active: active.length,
+    newWeek: studies.filter((s) => s.fp && s.fp >= weekStart).length, // first posted in the last 7 days
     recruitingTR: active.filter((s) => s.ts === 'RECRUITING').length,
     sponsors: new Set(active.map((s) => s.sp)).size,
     provinces: new Set(active.flatMap((s) => s.L.map((l) => l.p)).filter((p) => p && p !== KKTC)).size,
@@ -57,14 +59,15 @@ export function buildSummary(studies, today) {
   const lastYear = +today.slice(0, 4);
   const firstYear = lastYear - 15;
   const scopes = { commercial: studies.filter((s) => s.sc === 'INDUSTRY'), all: studies };
-  const out = { generated: today, firstYear, lastYear, provisionalFrom: lastYear - 1, scopes: {} };
+  const weekStart = addDays(today, -6);
+  const out = { generated: today, weekStart, firstYear, lastYear, provisionalFrom: lastYear - 1, scopes: {} };
   for (const [name, list] of Object.entries(scopes)) {
     const byArea = {};
     for (const a of AREAS) {
       const sub = list.filter((s) => s.ta.includes(a.code));
-      if (sub.length) byArea[a.code] = aggregate(sub, firstYear, lastYear);
+      if (sub.length) byArea[a.code] = aggregate(sub, firstYear, lastYear, weekStart);
     }
-    out.scopes[name] = { overall: aggregate(list, firstYear, lastYear), byArea };
+    out.scopes[name] = { overall: aggregate(list, firstYear, lastYear, weekStart), byArea };
   }
   return out;
 }

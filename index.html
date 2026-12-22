@@ -3,46 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Türkiye Clinical Trial Landscape · data status</title>
-  <style>
-    :root { color-scheme: light dark; --navy: #14284b; --muted: #5d6676; --line: #dde1e8; }
-    @media (prefers-color-scheme: dark) { :root { --muted: #9aa3b2; --line: #2b3443; } }
-    body { margin: 0; font: 15px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
-    header { background: var(--navy); color: #fff; padding: 20px; }
-    h1 { margin: 0; font-size: 1.4rem; }
-    main { max-width: 760px; margin: 0 auto; padding: 20px; }
-    table { border-collapse: collapse; width: 100%; }
-    td { border-bottom: 1px solid var(--line); padding: 6px 4px; }
-    td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-    .muted { color: var(--muted); font-size: .9rem; }
-  </style>
+  <title>Türkiye Klinik Araştırma Görünümü</title>
+  <meta name="description" content="Clinical trials with sites in Türkiye: phase, status, therapeutic area, sponsor and province.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314284b'/%3E%3Cpath d='M8 23v-6M14 23V9M20 23v-9M26 23v-4' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header><h1>Türkiye Clinical Trial Landscape</h1><div>Data status · Veri durumu</div></header>
-  <main>
-    <p>The showcase dashboard and the analysis tool are being built. This page shows the latest data snapshot.<br>
-       <span class="muted">Vitrin ve analiz sayfaları hazırlanıyor. Bu sayfa son veri anlık görüntüsünü gösterir.</span></p>
-    <table id="t"><tr><td>Loading…</td><td></td></tr></table>
-    <p class="muted">Source: <a href="https://clinicaltrials.gov/">ClinicalTrials.gov</a> (U.S. National Library of Medicine), studies with at least one site in Türkiye.
-      Processed: only Turkish sites kept, contact details removed, provinces and therapeutic areas added.</p>
+  <header class="band"><div class="wrap">
+    <div class="brand"><h1 data-t="site">Türkiye Klinik Araştırma Görünümü</h1><p id="snapshot"></p></div>
+    <nav><a href="index.html" aria-current="page" data-t="navShow">Görünüm</a><a href="analiz.html" data-t="navTool">Analiz</a></nav>
+    <div class="lang" role="group" aria-label="Dil / Language"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></div>
+  </div></header>
+  <main class="wrap">
+    <p id="loading" class="loading" role="status" data-t="loading">Veri yükleniyor…</p>
+    <div id="content" hidden>
+      <div class="controls">
+        <div class="seg" role="group" data-aria="scope"><button type="button" data-scope="commercial" data-t="com">Ticari</button><button type="button" data-scope="all" data-t="all">Tümü</button></div>
+        <label class="sel"><span data-t="area">Tedavi alanı</span><select id="area"></select></label>
+      </div>
+      <div id="tiles" class="tiles"></div>
+      <p class="cover"><strong data-t="covTitle"></strong> <span data-t="coverage"></span></p>
+      <div id="charts" class="grid"></div>
+    </div>
   </main>
-  <script type="module">
-    const t = document.getElementById('t');
-    try {
-      const m = await (await fetch('data/meta.json', { cache: 'no-store' })).json();
-      const pct = (a, b) => b ? ` (${(100 * a / b).toFixed(1)}%)` : '';
-      const rows = [
-        ['Snapshot date · Tarih', m.generated],
-        ['Studies · Çalışma', m.studies.toLocaleString('tr-TR')],
-        ['Industry-sponsored · Endüstri', m.industry.toLocaleString('tr-TR')],
-        ['Turkish sites · Türk merkez', m.sites.toLocaleString('tr-TR')],
-        ['Generic site names · Genel adlı merkez', m.genericSites.toLocaleString('tr-TR') + pct(m.genericSites, m.sites)],
-        ['Sites without a province · İli belirsiz', m.unresolvedSites.toLocaleString('tr-TR') + pct(m.unresolvedSites, m.sites)]
-      ];
-      t.innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
-    } catch {
-      t.innerHTML = '<tr><td>No data yet: run the "nightly-data" workflow once. · Henüz veri yok.</td><td></td></tr>';
-    }
-  </script>
+  <footer class="wrap"><p data-t="source"></p><p><a href="https://github.com/ardaguerel/tr-trial-landscape" data-t="code">Kaynak kod ve yöntem</a> · Harita / Map: Natural Earth · MIT © 2026 <a href="https://ardaguerel.github.io/CV/">Arda Gürel</a></p></footer>
+  <script type="module" src="src/ui/showcase.js"></script>
 </body>
 </html>

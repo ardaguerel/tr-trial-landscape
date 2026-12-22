@@ -15,14 +15,24 @@ test('fold: Turkish letters, case and encoding damage', () => {
   assert.equal(fold('Elâzığ'), 'elazig');
 });
 
-test('keyword filter: include, exclude, quotes', () => {
-  const kw = parseKeywords('Üniversite, Şehir -Diş');
-  assert.deepEqual(kw, { include: ['universite', 'sehir'], exclude: ['dis'] });
-  assert.ok(matchKeywords(fold('Örnek ŞEHİR Hastanesi'), kw));
-  assert.ok(!matchKeywords(fold('Örnek Şehir Diş Hastanesi'), kw));
-  assert.ok(!matchKeywords(fold('Example Clinic'), kw));
-  assert.deepEqual(parseKeywords('"şehir hastanesi"').include, ['sehir hastanesi']);
-  assert.ok(matchKeywords('anything', parseKeywords('')));
+test('keyword filter: alternatives, all words, exclusion, whole words', () => {
+  const m = (text, input) => matchKeywords(fold(text), parseKeywords(input));
+  assert.deepEqual(parseKeywords('Üniversite, Şehir -Diş'),
+    { any: [[{ t: 'universite', w: false }], [{ t: 'sehir', w: false }]], none: [{ t: 'dis', w: false }] });
+  assert.ok(m('Örnek ŞEHİR Hastanesi', 'Üniversite, Şehir -Diş'));
+  assert.ok(!m('Örnek Şehir Diş Hastanesi', 'Üniversite, Şehir -Diş'));
+  assert.ok(!m('Example Clinic', 'Üniversite, Şehir -Diş'));
+  // words without a comma must all occur, in any order
+  assert.ok(m('Hospital of Example, North Campus', 'example north'));
+  assert.ok(!m('Example Hospital South', 'example north'));
+  // quotes: whole words only
+  assert.ok(m('Kocaeli Hospital', 'koç'));
+  assert.ok(!m('Kocaeli Hospital', '"koç"'));
+  assert.ok(m('KOÇ Hospital', '"koç"'));
+  assert.ok(m('Örnek Şehir Hastanesi', '"şehir hastanesi"'));
+  assert.ok(m('COVID-19 trial', 'covid-19'), 'a hyphen inside a word does not exclude');
+  assert.ok(m('anything', ''));
+  assert.ok(m('anything', ' , "" - '));
 });
 
 test('province: exact names, districts, postal codes', () => {
@@ -61,22 +71,25 @@ test('therapeutic areas from MeSH terms', () => {
 });
 
 test('generic site names', () => {
-  for (const f of ['Investigational Site', 'Research Site', 'Novartis Investigative Site', 'Site 0132', 'Local Institution - 0042', 'Pfizer Investigational Site', '']) {
+  for (const f of ['Investigational Site', 'Research Site', 'Novartis Investigative Site', 'Site 0132', 'Local Institution - 0042', 'Pfizer Investigational Site', '',
+    'Investigational Site Number : 000001', 'Investigator Site 12', 'Research Site 10-2', 'Example Clinical Trial Site 9', '12',
+    'For additional information regarding investigative sites for this trial, contact 1-800-000 or speak with your personal physician.']) {
     assert.ok(isGenericSite(f), f);
   }
-  for (const f of ['Example City Hospital', 'Example University Faculty of Medicine', 'Example University Research Hospital ( Site 0132)']) {
+  for (const f of ['Example City Hospital', 'Example University Faculty of Medicine', 'Example University Research Hospital ( Site 0132)',
+    'Example University Medical School Hospital-Investigational Site Number : 5', 'Örnek Eğitim ve Araştırma Hastanesi', 'Example University Clinical Research Center']) {
     assert.equal(isGenericSite(f), false, f);
   }
 });
 
 const RAW = {
   protocolSection: {
-    identificationModule: { nctId: 'NCT00000001', briefTitle: 'A Study of Drug X', acronym: 'X-1' },
+    identificationModule: { nctId: 'NCT00000001', orgStudyIdInfo: { id: 'EX-001' }, briefTitle: 'A Study of Drug X', acronym: 'X-1' },
     statusModule: { overallStatus: 'RECRUITING', startDateStruct: { date: '2025-03-15' }, studyFirstPostDateStruct: { date: '2025-01-10' }, lastUpdatePostDateStruct: { date: '2026-11-02' } },
     sponsorCollaboratorsModule: { leadSponsor: { name: 'Example Pharma', class: 'INDUSTRY' } },
     conditionsModule: { conditions: ['Gastric Cancer'] },
     designModule: { studyType: 'INTERVENTIONAL', phases: ['PHASE3'], enrollmentInfo: { count: 500, type: 'ESTIMATED' } },
-    armsInterventionsModule: { interventions: [{ type: 'DRUG' }, { type: 'DRUG' }, { type: 'BIOLOGICAL' }] },
+    armsInterventionsModule: { interventions: [{ type: 'DRUG', name: 'Drug X' }, { type: 'DRUG', name: 'Drug X' }, { type: 'BIOLOGICAL', name: 'Antibody Y' }] },
     contactsLocationsModule: {
       locations: [
         { facility: 'Example City Hospital', city: 'Ankara', zip: '06520', country: 'Turkey (Türkiye)', status: 'RECRUITING', geoPoint: { lat: 39.91987, lon: 32.85427 },
@@ -101,7 +114,10 @@ test('transform: keeps Turkish sites only and drops contacts', () => {
   assert.ok(!JSON.stringify(s).includes('Madrid'));
   assert.deepEqual(s.L.map((l) => l.p), [6, 34, KKTC]);
   assert.equal(s.L[1].x, 1);
-  assert.deepEqual(s.L[0].g, [39.92, 32.85]);
+  assert.equal(s.L[0].g, undefined);
+  assert.equal(s.fp, '2025-01-10');
+  assert.equal(s.o, 'EX-001');
+  assert.deepEqual(s.in, ['Drug X', 'Antibody Y']);
   assert.deepEqual(s.iv, ['DRUG', 'BIOLOGICAL']);
   assert.deepEqual(s.ph, ['3']);
   assert.equal(s.sd, '2025-03');

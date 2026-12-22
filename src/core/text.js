@@ -36,26 +36,36 @@ export function fold(s) {
 }
 
 /**
- * Parses a keyword filter such as "Üniversite, Şehir -Diş".
- * Commas or spaces separate terms; a leading "-" excludes. Quoted phrases stay together.
- * Returns { include: [folded], exclude: [folded] }.
+ * Parses a keyword filter such as `Üniversite Ankara, "Koç" -diş`.
+ * - Commas separate alternatives: any of them may match.
+ * - Words inside one alternative must all occur, in any order.
+ * - A leading "-" excludes, for the whole filter.
+ * - Quotes keep a phrase together and match whole words only ("Koç" does not match "Kocaeli").
+ * Returns { any: [[{ t, w }]], none: [{ t, w }] }; t is folded text, w = whole words only.
  */
 export function parseKeywords(input) {
-  const include = [], exclude = [];
-  const re = /(-?)"([^"]+)"|(-?)([^\s,"]+)/g;
-  let m;
-  while ((m = re.exec(String(input || ''))) !== null) {
-    const neg = (m[1] || m[3]) === '-';
-    const term = fold(m[2] || m[4]);
-    if (!term) continue;
-    (neg ? exclude : include).push(term);
+  const any = [], none = [];
+  for (const part of String(input || '').match(/(?:"[^"]*"|[^,;"])+/g) || []) {
+    const group = [];
+    const re = /(^|\s)(-?)(?:"([^"]*)"|([^\s"]+))/g;
+    let m;
+    while ((m = re.exec(part)) !== null) {
+      const term = { t: fold(m[3] ?? m[4]), w: m[3] != null };
+      if (term.t) (m[2] ? none : group).push(term);
+    }
+    if (group.length) any.push(group);
   }
-  return { include, exclude };
+  return { any, none };
 }
 
-/** True if any include term occurs in the folded text and no exclude term does. */
+export function isEmptyKeywords(kw) { return !kw.any.length && !kw.none.length; }
+
+function has(text, term) {
+  return term.w ? ` ${text} `.includes(` ${term.t} `) : text.includes(term.t);
+}
+
+/** True if the folded text satisfies one alternative and contains no excluded term. */
 export function matchKeywords(foldedText, kw) {
-  if (kw.exclude.some((t) => foldedText.includes(t))) return false;
-  if (!kw.include.length) return true;
-  return kw.include.some((t) => foldedText.includes(t));
+  if (kw.none.some((t) => has(foldedText, t))) return false;
+  return !kw.any.length || kw.any.some((group) => group.every((t) => has(foldedText, t)));
 }

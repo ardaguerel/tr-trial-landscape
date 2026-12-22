@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Çalışma analizi · Türkiye Klinik Araştırma Görünümü</title>
+  <meta name="description" content="Filter clinical trials in Türkiye by site name, therapeutic area, phase, status, sponsor and province; export to Excel.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314284b'/%3E%3Cpath d='M8 23v-6M14 23V9M20 23v-9M26 23v-4' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="band"><div class="wrap">
+    <div class="brand"><h1 data-t="site">Türkiye Klinik Araştırma Görünümü</h1><p id="snapshot"></p></div>
+    <nav><a href="index.html" data-t="navShow">Görünüm</a><a href="analiz.html" aria-current="page" data-t="navTool">Analiz</a></nav>
+    <div class="lang" role="group" aria-label="Dil / Language"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></div>
+  </div></header>
+  <main class="wrap">
+    <section class="filters">
+      <div class="search">
+        <label><span data-t="siteKw">Merkez adı</span><input type="search" id="site" data-ph="sitePh" autocomplete="off" spellcheck="false"></label>
+        <label><span data-t="textKw">Çalışma, ilaç, hastalık, protokol no</span><input type="search" id="text" data-ph="textPh" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <details class="help"><summary data-t="help">Arama nasıl çalışır?</summary><ul id="helpList"></ul></details>
+      <div class="controls">
+        <div class="seg" role="group" data-aria="scope"><button type="button" data-scope="com" data-t="com">Ticari</button><button type="button" data-scope="other" data-t="other">Ticari olmayan</button><button type="button" data-scope="all" data-t="all">Tümü</button></div>
+        <span class="f"><button type="button" class="btn" data-filter="area" aria-expanded="false"></button></span>
+        <span class="f"><button type="button" class="btn" data-filter="phase" aria-expanded="false"></button></span>
+        <span class="f"><button type="button" class="btn" data-filter="status" aria-expanded="false"></button></span>
+        <span class="f"><button type="button" class="btn" data-filter="prov" aria-expanded="false"></button></span>
+        <span class="f"><button type="button" class="btn" data-filter="sponsor" aria-expanded="false"></button></span>
+        <span class="f"><button type="button" class="btn" data-filter="type" aria-expanded="false"></button></span>
+        <span class="f"><button type="button" class="btn" data-filter="iv" aria-expanded="false"></button></span>
+        <span class="f"><button type="button" class="btn" data-filter="more" aria-expanded="false"></button></span>
+      </div>
+      <div id="chips" class="chips"></div>
+    </section>
+    <p id="loading" class="loading" role="status" data-t="loading">Veri yükleniyor…</p>
+    <div id="content" hidden>
+      <p id="summary" class="summary" aria-live="polite"></p>
+      <p id="generic" class="cover" hidden></p>
+      <div class="tabbar" id="tabs">
+        <div role="tablist" class="tabs">
+          <button type="button" role="tab" id="tab-calismalar" data-tab="calismalar" data-t="tabList"></button>
+          <button type="button" role="tab" id="tab-merkezler" data-tab="merkezler" data-t="tabSites"></button>
+          <button type="button" role="tab" id="tab-capraz" data-tab="capraz" data-t="tabCross"></button>
+          <button type="button" role="tab" id="tab-yeni" data-tab="yeni" data-t="tabNew"></button>
+        </div>
+        <div class="actions"><span class="f"><button type="button" class="btn" id="columns" data-t="columns" aria-expanded="false"></button></span><button type="button" class="btn" id="copy" data-t="copy"></button><button type="button" class="btn" id="csv" data-t="csv"></button><button type="button" class="btn" id="xlsx" data-t="xlsx"></button></div>
+      </div>
+      <div id="panel" role="tabpanel"></div>
+    </div>
+  </main>
+  <footer class="wrap"><p data-t="coverage"></p><p data-t="source"></p><p><a href="https://github.com/ardaguerel/tr-trial-landscape" data-t="code">Kaynak kod ve yöntem</a> · MIT © 2026 <a href="https://ardaguerel.github.io/CV/">Arda Gürel</a></p></footer>
+  <script type="module" src="src/ui/analysis.js"></script>
+</body>
+</html>
