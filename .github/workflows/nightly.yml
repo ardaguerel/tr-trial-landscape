@@ -1,0 +1,46 @@
+# First set Settings → Pages → Build and deployment → Source: "GitHub Actions",
+# then copy this file to .github/workflows/nightly.yml in the repository.
+#
+# Every night: run the tests, download the ClinicalTrials.gov data for Türkiye and publish
+# the pages together with the fresh data to GitHub Pages. The data is not committed to the
+# repository, so its history stays small.
+name: nightly-data
+on:
+  schedule:
+    - cron: '17 1 * * *'   # 01:17 UTC = 04:17 Türkiye
+  push:
+    branches: [main]        # publish page changes right away
+  workflow_dispatch: {}     # "Run workflow" button for a manual refresh
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test
+      - name: Download data
+        run: node scripts/fetch.mjs --out _site/data --previous "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+      - name: Add the pages
+        run: rsync -a --exclude .git --exclude _site --exclude tests --exclude setup ./ _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
