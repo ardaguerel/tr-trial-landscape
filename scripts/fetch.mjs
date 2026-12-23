@@ -118,6 +118,7 @@ async function main() {
     genericSites: studies.reduce((n, s) => n + s.L.filter((l) => l.x).length, 0),
     provinceResolvedVia: stats.via,
     provinceConflicts: stats.conflicts,
+    personalRemoved: stats.removed,
     unresolvedSites: unresolved.reduce((n, [, c]) => n + c, 0),
     unresolvedCities: unresolved.slice(0, 50),
     changesSince: log.since,

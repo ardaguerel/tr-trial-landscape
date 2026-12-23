@@ -39,7 +39,7 @@ Turkish letters and capitals make no difference. Site name and province apply to
 | Step | Detail |
 |---|---|
 | Turkish sites only | Sites in other countries are dropped. Northern Cyprus sites that the registry lists under Turkey are kept and marked (`p: 99`). |
-| No personal data | Contact names, phone numbers and e-mails are never requested from the API. |
+| No personal data | Contact names, phone numbers and e-mails are never requested from the API. Some investigators register a study with their national ID number, mobile number or e-mail address as the protocol number or site name; these values are removed (`personalRemoved` in `meta.json`). |
 | Province | From the city text when it names a province; otherwise the postal code (its first two digits are the plate code); otherwise district names, common misspellings and encoding damage ("Pendik", "Instanbul", "?zmir"). In December 2026, 99.75% of Turkish sites were placed in a province. |
 | Therapeutic area | From the MeSH terms ClinicalTrials.gov assigns to each condition and their ancestors (e.g. *Neoplasms* → Oncology). A study can belong to several areas; about 23% of studies have no MeSH term and are "Unclassified". |
 | Generic site names | Flagged with a heuristic, so the pages can warn about them. A name that includes a real institution is never flagged, even with a site number attached. |

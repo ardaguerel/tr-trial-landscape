@@ -1,7 +1,8 @@
 /**
  * Turns ClinicalTrials.gov API v2 study records into the compact records both pages use.
  * - Keeps only sites in Turkey (Northern Cyprus sites listed under Turkey are kept but marked).
- * - Drops every contact field (names, phones, e-mails): personal data, not needed.
+ * - Drops every contact field (names, phones, e-mails): personal data, not needed. Also drops
+ *   national ID numbers, mobile numbers and e-mails that sponsors typed into other fields.
  * - Adds province, therapeutic area, site status in Turkey and a generic-site-name flag.
  */
 import { resolveProvince } from './provinces.js';
@@ -58,6 +59,25 @@ export function isGenericSite(facility) {
   return SITE_WORDS.test(f) || BARE_CENTER.test(f) || COMPANY.test(f);
 }
 
+/** True for an 11-digit number that passes the checksum of a Turkish national ID number. */
+function isNationalId(text) {
+  if (!/^[1-9]\d{10}$/.test(text)) return false;
+  const d = [...text].map(Number);
+  const odd = d[0] + d[2] + d[4] + d[6] + d[8], even = d[1] + d[3] + d[5] + d[7];
+  return (((odd * 7 - even) % 10) + 10) % 10 === d[9] && d.slice(0, 10).reduce((a, b) => a + b, 0) % 10 === d[10];
+}
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+const MOBILE = /(?<!\d)(?:90|0)?5\d{9}(?!\d)|^\W*(?:90|0)?[ -]?\(?5\d{2}\)?[ -]\d{3}[ -]\d{2}[ -]?\d{2}\W*$/;
+
+/**
+ * Some investigators register a study with their national ID or mobile number as the protocol
+ * number. The registry publishes these; this tool must not repeat them.
+ */
+export function hasPersonalNumber(value) {
+  const v = String(value || '');
+  return EMAIL.test(v) || MOBILE.test(v) || (v.match(/(?<!\d)\d{11}(?!\d)/g) || []).some(isNationalId);
+}
+
 function ym(struct) {
   const d = struct?.date;
   return d ? d.slice(0, 7) : null;
@@ -105,9 +125,11 @@ export function transformStudy(raw, stats) {
       if (p.conflict) stats.conflicts++;
       if (!p.code) stats.unresolved[l.city || '∅'] = (stats.unresolved[l.city || '∅'] || 0) + 1;
     }
-    const site = { f: l.facility || '', c: l.city || '', p: p.code || 0 };
+    let f = l.facility || '';
+    if (hasPersonalNumber(f)) { f = ''; if (stats) stats.removed++; }
+    const site = { f, c: l.city || '', p: p.code || 0 };
     if (l.status) site.s = l.status;
-    if (isGenericSite(l.facility)) site.x = 1;
+    if (isGenericSite(f)) site.x = 1;
     L.push(site);
   }
   if (!L.length) return null;
@@ -134,7 +156,9 @@ export function transformStudy(raw, stats) {
     L
   };
   if (id.acronym) out.a = id.acronym;
-  if (id.orgStudyIdInfo?.id) out.o = id.orgStudyIdInfo.id;
+  const org = id.orgStudyIdInfo?.id;
+  if (org && !hasPersonalNumber(org)) out.o = org;
+  else if (org && stats) stats.removed++;
   const names = [...new Set((ps.armsInterventionsModule?.interventions || []).map((i) => i.name).filter(Boolean))];
   if (names.length) out.in = names;
   if (de.enrollmentInfo?.type === 'ESTIMATED') out.ne = 1;
@@ -144,5 +168,5 @@ export function transformStudy(raw, stats) {
 }
 
 export function newStats() {
-  return { studies: 0, sites: 0, conflicts: 0, via: {}, unresolved: {} };
+  return { studies: 0, sites: 0, conflicts: 0, removed: 0, via: {}, unresolved: {} };
 }

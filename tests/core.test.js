@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { fold, parseKeywords, matchKeywords } from '../src/core/text.js';
 import { resolveProvince } from '../src/core/provinces.js';
 import { areasFromMesh } from '../src/core/areas.js';
-import { transformStudy, turkeyStatus, isGenericSite, newStats, KKTC } from '../src/core/transform.js';
+import { transformStudy, turkeyStatus, isGenericSite, hasPersonalNumber, newStats, KKTC } from '../src/core/transform.js';
 import { buildSummary, phaseLabel } from '../src/core/summary.js';
 
 test('fold: Turkish letters, case and encoding damage', () => {
@@ -125,6 +125,20 @@ test('transform: keeps Turkish sites only and drops contacts', () => {
   assert.deepEqual(s.ta.sort(), ['GI', 'ONC']);
   assert.equal(s.ts, 'RECRUITING');
   assert.equal(stats.sites, 3);
+});
+
+test('personal numbers typed into other fields are removed', () => {
+  // 10000000146 is the well-known synthetic number that passes the ID checksum.
+  for (const v of ['10000000146', '10000000146.', 'Study10000000146', '05320000000', '5320000000', '+90 532 000 00 00',
+    'someone@example.org']) assert.equal(hasPersonalNumber(v), true, v);
+  for (const v of ['10000000147', 'D7409C00001', '8951-CL-0305', 'MK-1084-001', '2012-KAEK-15/1234', 'B512345-6789',
+    'E-53264895-10-12345678', '205.452.90001 Boehringer Ingelheim Investigational Site',
+    '532.123.4561 Example Universitesi Tip Fakultesi', '', undefined]) assert.equal(hasPersonalNumber(v), false, String(v));
+  const raw = structuredClone(RAW);
+  raw.protocolSection.identificationModule.orgStudyIdInfo.id = '10000000146';
+  const stats = newStats();
+  assert.equal('o' in transformStudy(raw, stats), false);
+  assert.equal(stats.removed, 1);
 });
 
 test('transform: study without Turkish sites is skipped', () => {
