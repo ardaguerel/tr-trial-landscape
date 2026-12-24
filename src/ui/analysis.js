@@ -1,5 +1,5 @@
 /** Analysis page: filters, tables and export on top of core/query.js. */
-import { $, esc, loadJson, setupLanguage, setupTooltip } from './common.js';
+import { $, esc, loadJson, showDataDate, setupLanguage, setupTooltip } from './common.js';
 import { t, num, pct, date, label } from './i18n.js';
 import { bars } from './charts.js';
 import { toCsv, toXlsx, download } from './export.js';
@@ -89,7 +89,7 @@ async function update({ keepPage = false } = {}) {
 }
 
 function draw(list) {
-  $('snapshot').textContent = t('snapshot', { d: date(store.generated) });
+  showDataDate(store.generated);
   drawFilters();
   const k = totals(results);
   $('summary').innerHTML = [['sumStudies', k.studies], ['sumRecruit', k.recruiting], ['sumSites', k.sites], ['sumSponsors', k.sponsors], ['sumProv', k.provinces]]

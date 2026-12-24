@@ -76,9 +76,11 @@ It refuses to publish a snapshot more than 10% smaller than the previous one. It
 2. Copy `setup/nightly.yml` to `.github/workflows/nightly.yml`. Committing this file starts the first run.
 3. Follow it in the **Actions** tab. The page is online when both jobs, *build* and *deploy*, are green. After that the job runs every night at 04:17 Türkiye time and on every push.
 
-GitHub switches off scheduled workflows in public repositories after 60 days without repository activity. If the snapshot date stops moving, open **Actions → nightly-data** and enable the workflow again.
+GitHub [switches off scheduled workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) in public repositories after 60 days without repository activity. To prevent this, the job commits one line of main figures to `history/monthly.csv` once a month, which also keeps a small long-term record. Do not upload that file by hand; the job owns it.
 
-The data is published with the pages but not committed, so the repository history stays small.
+If the update stops anyway, both pages show a warning as soon as the data is more than three days old. Then open **Actions → nightly-data** and enable the workflow again. The limit is in `src/settings.js`, together with the number of rows in the overview charts.
+
+The rest of the data is published with the pages but not committed, so the repository history stays small.
 
 ## Development
 
@@ -89,7 +91,7 @@ node scripts/fetch.mjs --limit 500   # quick partial run
 python3 -m http.server               # then open http://localhost:8000
 ```
 
-`src/core/` holds the data rules, the query logic and the change log, without any page code; `src/ui/` holds the two pages. No build step and no dependencies.
+`src/core/` holds the data rules, the query logic and the change log, without any page code; `src/ui/` holds the two pages. The colours are defined once, at the top of `css/style.css`: teal for places, violet for phases and therapeutic areas, blue and orange for commercial and non-commercial sponsors. No build step and no dependencies.
 
 ## Türkçe özet
 

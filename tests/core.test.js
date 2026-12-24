@@ -6,6 +6,8 @@ import { resolveProvince } from '../src/core/provinces.js';
 import { areasFromMesh } from '../src/core/areas.js';
 import { transformStudy, turkeyStatus, isGenericSite, hasPersonalNumber, newStats, KKTC } from '../src/core/transform.js';
 import { buildSummary, phaseLabel } from '../src/core/summary.js';
+import { ageInDays, staleDays } from '../src/core/age.js';
+import { addMonth } from '../scripts/month-log.mjs';
 
 test('fold: Turkish letters, case and encoding damage', () => {
   assert.equal(fold('MERKEZİ Şişli'), 'merkezi sisli');
@@ -178,4 +180,22 @@ test('summary: commercial scope and counts', () => {
   assert.equal(sum.scopes.commercial.overall.k.provinces, 2); // Ankara, İstanbul; KKTC not counted
   assert.equal(sum.scopes.commercial.byArea.ONC.k.studies, 1);
   assert.equal(sum.scopes.all.overall.year[2025], 3);
+});
+
+test('data age: warns only above the limit', () => {
+  const at = (iso) => new Date(iso);
+  assert.equal(ageInDays('2026-12-23', at('2026-12-24T00:30:00Z')), 1);
+  assert.equal(staleDays('2026-12-23', 3, at('2026-12-26T23:59:00Z')), 0);
+  assert.equal(staleDays('2026-12-23', 3, at('2026-12-27T00:01:00Z')), 4);
+  assert.equal(ageInDays('2026-12-23', at('2026-12-22T22:00:00Z')), 0, 'a visitor clock behind the server');
+  assert.equal(staleDays(undefined, 3), 0);
+});
+
+test('monthly log: one line per month', () => {
+  const k = (studies, active, recruitingTR) => ({ overall: { k: { studies, active, recruitingTR } } });
+  const sum = (generated) => ({ generated, scopes: { all: k(100, 50, 20), commercial: k(30, 10, 4) } });
+  const first = addMonth('', sum('2026-12-24'));
+  assert.equal(first, 'date,studies,active,recruiting,commercial_studies,commercial_active,commercial_recruiting\n2026-12-24,100,50,20,30,10,4\n');
+  assert.equal(addMonth(first, sum('2026-12-31')), null);
+  assert.equal(addMonth(first.replaceAll('\n', '\r\n'), sum('2027-01-01')), `${first}2027-01-01,100,50,20,30,10,4\n`);
 });

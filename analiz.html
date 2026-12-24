@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Çalışma analizi · Türkiye Klinik Araştırma Görünümü</title>
   <meta name="description" content="Filter clinical trials in Türkiye by site name, therapeutic area, phase, status, sponsor and province; export to Excel.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314284b'/%3E%3Cpath d='M8 23v-6M14 23V9M20 23v-9M26 23v-4' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f3643'/%3E%3Cpath d='M8 23v-6M14 23V9M20 23v-9M26 23v-4' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -15,6 +15,7 @@
     <div class="lang" role="group" aria-label="Dil / Language"><button type="button" data-lang="tr">TR</button><button type="button" data-lang="en">EN</button></div>
   </div></header>
   <main class="wrap">
+    <p id="stale" class="stale" role="status" hidden></p>
     <section class="filters">
       <div class="search">
         <label><span data-t="siteKw">Merkez adı</span><input type="search" id="site" data-ph="sitePh" autocomplete="off" spellcheck="false"></label>

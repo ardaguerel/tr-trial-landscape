@@ -1,5 +1,7 @@
 /** Small helpers shared by both pages: escaping, data loading, language switch, tooltip. */
-import { getLang, setLang, translatePage } from './i18n.js';
+import { t, date, getLang, setLang, translatePage } from './i18n.js';
+import { staleDays } from '../core/age.js';
+import { STALE_AFTER_DAYS } from '../settings.js';
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,6 +10,14 @@ export async function loadJson(name) {
   const res = await fetch(`data/${name}`, { cache: 'no-cache' }); // revalidate, so a new snapshot shows at once
   if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
   return res.json();
+}
+
+/** Data date in the header, and a warning when the nightly update has not run for some days. */
+export function showDataDate(generated) {
+  const d = date(generated), n = staleDays(generated, STALE_AFTER_DAYS);
+  $('snapshot').textContent = t('snapshot', { d });
+  $('stale').hidden = !n;
+  $('stale').textContent = n ? t('stale', { d, n }) : '';
 }
 
 /** Wires the TR/EN switch; `render` redraws the page in the new language. */
